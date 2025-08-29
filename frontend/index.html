@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Chat App</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <style>
+    body{font-family:Arial;background:#f3f4f6;margin:0;padding:0}
+    #app{max-width:900px;margin:20px auto;background:white;padding:16px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,0.08)}
+    #messages{height:400px;overflow:auto;border:1px solid #ddd;padding:8px}
+    #login{display:flex;gap:8px;margin-bottom:8px}
+    #rooms{margin-bottom:8px}
+  </style>
+</head>
+<body>
+<div id="app">
+  <h2>Chat App (DevOps demo)</h2>
+  <div id="login">
+    <input id="username" placeholder="username"/>
+    <input id="password" placeholder="password" type="password"/>
+    <button id="register">Register</button>
+    <button id="loginBtn">Login</button>
+  </div>
+  <div id="rooms">
+    Room: <input id="room" value="general"/>
+    <button id="join">Join</button>
+    <button id="leave">Leave</button>
+  </div>
+  <div id="status"></div>
+  <div id="messages"></div>
+  <div style="margin-top:8px;display:flex;gap:8px">
+    <input id="msg" style="flex:1" placeholder="Type a message"/>
+    <button id="send">Send</button>
+  </div>
+</div>
+
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+<script>
+// ✅ هنا التعديل الأساسي: backend شغال ClusterIP جوه الكلاستر
+const apiBase = 'http://chat-backend:5000';
+
+let socket = null;
+let token = null;
+
+function append(msg){
+  const d = document.createElement('div');
+  d.textContent = msg;
+  document.getElementById('messages').appendChild(d);
+  document.getElementById('messages').scrollTop = 1e9;
+}
+
+document.getElementById('register').onclick = async ()=>{
+  const username = document.getElementById('username').value;
+  const password = document.getElementById('password').value;
+  const res = await fetch(apiBase + '/api/register', {
+    method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({username,password})
+  });
+  const j = await res.json();
+  if(j.token){ 
+    token = j.token; 
+    localStorage.setItem('token', token); 
+    document.getElementById('status').textContent = 'Logged in as '+j.username; 
+    connectSocket(); 
+  } else alert(JSON.stringify(j));
+};
+
+document.getElementById('loginBtn').onclick = async ()=>{
+  const username = document.getElementById('username').value;
+  const password = document.getElementById('password').value;
+  const res = await fetch(apiBase + '/api/login', {
+    method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({username,password})
+  });
+  const j = await res.json();
+  if(j.token){ 
+    token = j.token; 
+    localStorage.setItem('token', token); 
+    document.getElementById('status').textContent = 'Logged in as '+j.username; 
+    connectSocket(); 
+  } else alert(JSON.stringify(j));
+};
+
+function connectSocket(){
+  if(socket) socket.disconnect();
+  socket = io(apiBase, {auth:{token}});
+  socket.on('connect', ()=>{ append('connected: '+socket.id) });
+  socket.on('message', (m)=>{ append(m.from + ': ' + m.text) });
+  socket.on('system', (s)=>{ append('[sys] ' + s.text) });
+}
+
+document.getElementById('join').onclick = async ()=>{
+  const room = document.getElementById('room').value || 'general';
+  if(!socket) connectSocket();
+  socket.emit('join', room);
+  append('[local] joined ' + room);
+  // fetch history
+  const res = await fetch(apiBase + '/api/messages/' + room);
+  const msgs = await res.json();
+  document.getElementById('messages').innerHTML = '';
+  msgs.forEach(m=>append(m.from + ': ' + m.text));
+};
+
+document.getElementById('leave').onclick = ()=>{
+  const r=document.getElementById('room').value||'general'; 
+  if(socket) socket.emit('leave', r); 
+  append('[local] left ' + r); 
+};
+
+document.getElementById('send').onclick = ()=>{
+  const text=document.getElementById('msg').value; 
+  const room=document.getElementById('room').value||'general'; 
+  if(!socket) return alert('join a room first'); 
+  socket.emit('message', {room, text}); 
+  document.getElementById('msg').value=''; 
+};
+
+// auto-load token
+window.addEventListener('load', ()=>{
+  const t = localStorage.getItem('token');
+  if(t){ 
+    token = t; 
+    document.getElementById('status').textContent='Logged in (token found)'; 
+    connectSocket(); 
+  }
+});
+</script>
+</body>
+</html>

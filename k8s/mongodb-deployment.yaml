@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-mongodb
+  labels:
+    app: chat-mongodb
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: chat-mongodb
+  template:
+    metadata:
+      labels:
+        app: chat-mongodb
+    spec:
+      containers:
+        - name: chat-mongodb
+          image: mongo:6
+          ports:
+            - containerPort: 27017
+          volumeMounts:
+            - name: mongo-data
+              mountPath: /data/db
+      volumes:
+        - name: mongo-data
+          emptyDir: {}
